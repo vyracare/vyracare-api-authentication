@@ -91,7 +91,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPut("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Atualiza dados administrativos sem receber ou substituir a senha.
     /// </summary>
@@ -101,7 +101,7 @@ public sealed class AuthController : ControllerBase
         [FromServices] UpdateEmployeeHandler handler)
     {
         var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        var result = await handler.HandleAsync(id, request, requesterId);
+        var result = await handler.HandleAsync(id, request, requesterId, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 

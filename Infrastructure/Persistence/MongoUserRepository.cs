@@ -116,6 +116,19 @@ public sealed class MongoUserRepository : IUserRepository
         return document is null ? null : MapToDomain(document);
     }
 
+    public async Task<bool> UpdateEmployeeInTenantAsync(User user, string tenantId, string expectedRole)
+    {
+        if (!ObjectId.TryParse(user.Id, out _) || string.IsNullOrWhiteSpace(tenantId) || user.TenantAccess is null) return false;
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, user.Id) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.role", expectedRole);
+        var update = Builders<UserDocument>.Update.Set(item => item.FullName, user.FullName).Set(item => item.Email, user.Email)
+            .Set(item => item.Role, user.Role).Set(item => item.Department, user.Department).Set(item => item.Phone, user.Phone)
+            .Set(item => item.AccessLevel, user.AccessLevel).Set(item => item.Active, user.Active)
+            .Set("tenantAccess.role", user.TenantAccess.Role);
+        return (await _collection.UpdateOneAsync(filter, update)).MatchedCount == 1;
+    }
+
     /// <summary>
     /// Atualiza somente os campos administrativos do usuario e preserva senha e data de criacao.
     /// </summary>
