@@ -49,7 +49,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("employees/manage")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Lista funcionarios ativos e inativos para a gestao administrativa.
     /// </summary>
