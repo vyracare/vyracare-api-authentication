@@ -36,6 +36,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("employees")]
+    [Authorize]
     /// <summary>
     /// Pesquisa funcionarios ativos por nome, e-mail ou telefone para uso em seletores.
     /// </summary>
@@ -44,7 +45,7 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] SearchEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 
@@ -76,7 +77,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("employees")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Cadastra um funcionario por meio do fluxo administrativo protegido.
     /// </summary>

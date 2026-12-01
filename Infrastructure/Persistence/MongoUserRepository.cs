@@ -65,6 +65,16 @@ public sealed class MongoUserRepository : IUserRepository
         return documents.Select(MapToDomain).ToArray();
     }
 
+    public async Task<IReadOnlyCollection<User>> SearchActiveInTenantAsync(string tenantId, string? search, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId)) return Array.Empty<User>();
+        var filter = Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq(item => item.Active, true) & BuildSearchFilter(search);
+        var documents = await _collection.Find(filter).SortBy(item => item.FullName)
+            .Limit(Math.Clamp(limit, 1, 20)).ToListAsync();
+        return documents.Select(MapToDomain).ToArray();
+    }
+
     /// <summary>
     /// Pesquisa todos os usuarios para a tela administrativa, preservando o filtro textual seguro.
     /// </summary>

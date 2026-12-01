@@ -20,6 +20,9 @@ public interface IUserRepository
     /// </summary>
     Task<IReadOnlyCollection<User>> SearchActiveAsync(string? search, int limit);
 
+    Task<IReadOnlyCollection<User>> SearchActiveInTenantAsync(string tenantId, string? search, int limit) =>
+        throw new NotSupportedException();
+
     /// <summary>
     /// Pesquisa usuarios para a gestao administrativa, incluindo registros inativos.
     /// </summary>
