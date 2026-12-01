@@ -25,6 +25,10 @@ public interface IUserRepository
     /// </summary>
     Task<IReadOnlyCollection<User>> SearchAllAsync(string? search, int limit);
 
+    /// <summary>Pesquisa funcionarios exclusivamente na empresa informada.</summary>
+    Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit) =>
+        throw new NotSupportedException();
+
     /// <summary>
     /// Recupera um usuario pelo identificador persistido.
     /// </summary>
