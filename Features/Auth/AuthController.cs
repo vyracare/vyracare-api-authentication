@@ -64,7 +64,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Recupera os dados administrativos editaveis de um funcionario.
     /// </summary>
@@ -72,7 +72,7 @@ public sealed class AuthController : ControllerBase
         string id,
         [FromServices] GetManagedEmployeeHandler handler)
     {
-        var result = await handler.HandleAsync(id);
+        var result = await handler.HandleAsync(id, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 
