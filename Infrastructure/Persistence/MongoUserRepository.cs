@@ -79,6 +79,15 @@ public sealed class MongoUserRepository : IUserRepository
         return documents.Select(MapToDomain).ToArray();
     }
 
+    public async Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId)) return Array.Empty<User>();
+        var filter = Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) & BuildSearchFilter(search);
+        var documents = await _collection.Find(filter).SortBy(item => item.FullName)
+            .Limit(Math.Clamp(limit, 1, 100)).ToListAsync();
+        return documents.Select(MapToDomain).ToArray();
+    }
+
     /// <summary>
     /// Localiza um usuario pelo ObjectId sem propagar erro para identificadores malformados.
     /// </summary>

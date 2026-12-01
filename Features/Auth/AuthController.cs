@@ -25,6 +25,7 @@ namespace Vyracare.Auth.Features.Auth;
 public sealed class AuthController : ControllerBase
 {
     [HttpPost("organization")]
+    [Authorize]
     public async Task<IActionResult> CreateOrganization(
         [FromBody] CreateOrganizationRequest request,
         [FromServices] CreateOrganizationHandler handler)
@@ -57,7 +58,7 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] ListManagedEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 

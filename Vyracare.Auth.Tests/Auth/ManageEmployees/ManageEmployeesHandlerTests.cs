@@ -11,11 +11,20 @@ public sealed class ManageEmployeesHandlerTests
     public async Task Deve_listar_ativos_e_inativos_sem_credenciais()
     {
         var repository = new Repository();
-        var result = await new ListManagedEmployeesHandler(repository).HandleAsync(null, 100);
+        foreach (var user in repository.Users) user.TenantAccess = new TenantAccess("tenant-a", "member", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow);
+        repository.Users.Add(new User { Id = "3", Email = "outro@example.invalid", TenantAccess = new TenantAccess("tenant-b", "member", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) });
+        var result = await new ListManagedEmployeesHandler(repository).HandleAsync("tenant-a", null, 100);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(2, result.Value!.Count);
         Assert.Contains(result.Value, employee => !employee.Active);
+    }
+
+    [Fact]
+    public async Task Deve_rejeitar_listagem_sem_empresa()
+    {
+        var result = await new ListManagedEmployeesHandler(new Repository()).HandleAsync("", null, 100);
+        Assert.False(result.IsSuccess);
     }
 
     [Fact]
@@ -98,6 +107,7 @@ public sealed class ManageEmployeesHandlerTests
         public Task<User?> GetByIdAsync(string id) => Task.FromResult(Users.FirstOrDefault(user => user.Id == id));
         public Task<IReadOnlyCollection<User>> SearchActiveAsync(string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Where(user => user.Active).Take(limit).ToArray());
         public Task<IReadOnlyCollection<User>> SearchAllAsync(string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Take(limit).ToArray());
+        public Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Where(user => user.TenantAccess?.TenantId == tenantId).Take(limit).ToArray());
         public Task<User> AddAsync(User user) => Task.FromResult(user);
         public Task<bool> UpdateAsync(User user) => Task.FromResult(true);
         public Task<bool> SetActiveAsync(string id, bool active)
