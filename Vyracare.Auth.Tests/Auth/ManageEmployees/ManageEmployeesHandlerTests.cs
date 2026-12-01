@@ -28,6 +28,16 @@ public sealed class ManageEmployeesHandlerTests
     }
 
     [Fact]
+    public async Task Nao_deve_recuperar_funcionario_de_outra_empresa()
+    {
+        var repository = new Repository();
+        repository.Users[0].TenantAccess = new TenantAccess("tenant-a", "member", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow);
+        var result = await new GetManagedEmployeeHandler(repository).HandleAsync("1", "tenant-b");
+        Assert.False(result.IsSuccess);
+        Assert.Equal(UseCaseErrorType.NotFound, result.ErrorType);
+    }
+
+    [Fact]
     public async Task Deve_editar_dados_sem_alterar_senha()
     {
         var repository = new Repository();
@@ -105,6 +115,7 @@ public sealed class ManageEmployeesHandlerTests
 
         public Task<User?> GetByEmailAsync(string email) => Task.FromResult(Users.FirstOrDefault(user => user.Email == email));
         public Task<User?> GetByIdAsync(string id) => Task.FromResult(Users.FirstOrDefault(user => user.Id == id));
+        public Task<User?> GetByIdInTenantAsync(string id, string tenantId) => Task.FromResult(Users.FirstOrDefault(user => user.Id == id && user.TenantAccess?.TenantId == tenantId));
         public Task<IReadOnlyCollection<User>> SearchActiveAsync(string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Where(user => user.Active).Take(limit).ToArray());
         public Task<IReadOnlyCollection<User>> SearchAllAsync(string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Take(limit).ToArray());
         public Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Where(user => user.TenantAccess?.TenantId == tenantId).Take(limit).ToArray());

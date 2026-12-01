@@ -108,6 +108,14 @@ public sealed class MongoUserRepository : IUserRepository
         return document is null ? null : MapToDomain(document);
     }
 
+    public async Task<User?> GetByIdInTenantAsync(string id, string tenantId)
+    {
+        if (!ObjectId.TryParse(id, out _) || string.IsNullOrWhiteSpace(tenantId)) return null;
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, id) & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId);
+        var document = await _collection.Find(filter).FirstOrDefaultAsync();
+        return document is null ? null : MapToDomain(document);
+    }
+
     /// <summary>
     /// Atualiza somente os campos administrativos do usuario e preserva senha e data de criacao.
     /// </summary>

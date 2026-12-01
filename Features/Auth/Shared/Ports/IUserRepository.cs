@@ -37,6 +37,8 @@ public interface IUserRepository
     /// </summary>
     Task<User?> GetByIdAsync(string id);
 
+    Task<User?> GetByIdInTenantAsync(string id, string tenantId) => throw new NotSupportedException();
+
     /// <summary>
     /// Atualiza os dados cadastrais e de acesso sem alterar a credencial do usuario.
     /// </summary>
