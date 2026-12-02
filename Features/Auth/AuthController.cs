@@ -25,6 +25,7 @@ namespace Vyracare.Auth.Features.Auth;
 public sealed class AuthController : ControllerBase
 {
     [HttpPost("organization")]
+    [Authorize]
     public async Task<IActionResult> CreateOrganization(
         [FromBody] CreateOrganizationRequest request,
         [FromServices] CreateOrganizationHandler handler)
@@ -35,6 +36,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("employees")]
+    [Authorize]
     /// <summary>
     /// Pesquisa funcionarios ativos por nome, e-mail ou telefone para uso em seletores.
     /// </summary>
@@ -43,12 +45,12 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] SearchEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpGet("employees/manage")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Lista funcionarios ativos e inativos para a gestao administrativa.
     /// </summary>
@@ -57,12 +59,12 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] ListManagedEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpGet("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Recupera os dados administrativos editaveis de um funcionario.
     /// </summary>
@@ -70,12 +72,12 @@ public sealed class AuthController : ControllerBase
         string id,
         [FromServices] GetManagedEmployeeHandler handler)
     {
-        var result = await handler.HandleAsync(id);
+        var result = await handler.HandleAsync(id, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpPost("employees")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Cadastra um funcionario por meio do fluxo administrativo protegido.
     /// </summary>
@@ -89,7 +91,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPut("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Atualiza dados administrativos sem receber ou substituir a senha.
     /// </summary>
@@ -99,7 +101,7 @@ public sealed class AuthController : ControllerBase
         [FromServices] UpdateEmployeeHandler handler)
     {
         var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        var result = await handler.HandleAsync(id, request, requesterId);
+        var result = await handler.HandleAsync(id, request, requesterId, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 
