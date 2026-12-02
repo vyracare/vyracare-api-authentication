@@ -20,15 +20,25 @@ public interface IUserRepository
     /// </summary>
     Task<IReadOnlyCollection<User>> SearchActiveAsync(string? search, int limit);
 
+    Task<IReadOnlyCollection<User>> SearchActiveInTenantAsync(string tenantId, string? search, int limit) =>
+        throw new NotSupportedException();
+
     /// <summary>
     /// Pesquisa usuarios para a gestao administrativa, incluindo registros inativos.
     /// </summary>
     Task<IReadOnlyCollection<User>> SearchAllAsync(string? search, int limit);
 
+    /// <summary>Pesquisa funcionarios exclusivamente na empresa informada.</summary>
+    Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit) =>
+        throw new NotSupportedException();
+
     /// <summary>
     /// Recupera um usuario pelo identificador persistido.
     /// </summary>
     Task<User?> GetByIdAsync(string id);
+
+    Task<User?> GetByIdInTenantAsync(string id, string tenantId) => throw new NotSupportedException();
+    Task<bool> UpdateEmployeeInTenantAsync(User user, string tenantId, string expectedRole) => throw new NotSupportedException();
 
     /// <summary>
     /// Atualiza os dados cadastrais e de acesso sem alterar a credencial do usuario.

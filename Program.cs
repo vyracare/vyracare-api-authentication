@@ -65,7 +65,13 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("TenantAdministration", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.User.IsInRole("Administrador") ||
+        context.User.HasClaim(JwtClaimNames.TenantRole, "Owner") ||
+        context.User.HasClaim(JwtClaimNames.TenantRole, "Administrator")));
+});
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
