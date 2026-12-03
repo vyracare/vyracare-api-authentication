@@ -16,6 +16,7 @@ using Vyracare.Auth.Infrastructure.Time;
 using Vyracare.Auth.Infrastructure.Tenancy;
 using Vyracare.Auth.Features.Auth.CreateOrganization;
 using Vyracare.Auth.Features.Auth.CreateEmployee;
+using Vyracare.Auth.Features.Auth.Self;
 
 namespace Vyracare.Auth.Infrastructure.DependencyInjection;
 
@@ -34,7 +35,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAuthCore(this IServiceCollection services)
     {
         services.AddSingleton<IClock, SystemClock>();
-        services.AddSingleton<IPasswordHasher, Sha256PasswordHasher>();
+        services.AddSingleton<IPasswordHasher, AdaptivePasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 
         services.AddScoped<IUserRepository, MongoUserRepository>();
@@ -57,6 +58,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<UpdateEmployeeHandler>();
         services.AddScoped<ChangeEmployeeStatusHandler>();
         services.AddScoped<DeleteEmployeeHandler>();
+        services.AddScoped<ChangePasswordHandler>();
 
         return services;
     }
