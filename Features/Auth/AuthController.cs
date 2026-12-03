@@ -6,6 +6,13 @@ using Vyracare.Auth.Features.Auth.FirstAccessSetPassword;
 using Vyracare.Auth.Features.Auth.ForgotPassword;
 using Vyracare.Auth.Features.Auth.Login;
 using Vyracare.Auth.Features.Auth.Register;
+using Vyracare.Auth.Features.Auth.SearchEmployees;
+using Vyracare.Auth.Features.Auth.ManageEmployees;
+using System.Security.Claims;
+using Vyracare.Auth.Features.Auth.CreateOrganization;
+using Vyracare.Auth.Features.Auth.CreateEmployee;
+using Vyracare.Auth.Common.Security;
+using Vyracare.Auth.Features.Auth.Self;
 
 namespace Vyracare.Auth.Features.Auth;
 
@@ -18,6 +25,155 @@ namespace Vyracare.Auth.Features.Auth;
 /// </summary>
 public sealed class AuthController : ControllerBase
 {
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> GetOwnProfile([FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = await users.GetOwnPhotoAsync(id, tenant, membership);
+        if (photo is null) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+
+    [Authorize]
+    [HttpPut("me/photo")]
+    [RequestSizeLimit(750000)]
+    public async Task<IActionResult> SetOwnPhoto([FromBody] ProfilePhotoRequest request, [FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = ProfilePhoto.Normalize(request);
+        if (photo is null) return BadRequest(new { message = "Escolha uma imagem JPEG ou PNG válida de até 512 KB e 2048 pixels por lado." });
+        if (!await users.SetOwnPhotoAsync(id, tenant, membership, photo)) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+    [Authorize]
+    [HttpPut("me/password")]
+    public async Task<IActionResult> ChangeOwnPassword([FromBody] ChangePasswordRequest request, [FromServices] ChangePasswordHandler handler)
+    {
+        var result = await handler.HandleAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty, request);
+        return this.ToActionResult(result, Ok);
+    }
+    [HttpPost("organization")]
+    [Authorize]
+    public async Task<IActionResult> CreateOrganization(
+        [FromBody] CreateOrganizationRequest request,
+        [FromServices] CreateOrganizationHandler handler)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var result = await handler.HandleAsync(userId, request);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpGet("employees")]
+    [Authorize]
+    /// <summary>
+    /// Pesquisa funcionarios ativos por nome, e-mail ou telefone para uso em seletores.
+    /// </summary>
+    public async Task<IActionResult> SearchEmployees(
+        [FromQuery] string? search,
+        [FromQuery] int limit,
+        [FromServices] SearchEmployeesHandler handler)
+    {
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpGet("employees/manage")]
+    [Authorize(Policy = "TenantAdministration")]
+    /// <summary>
+    /// Lista funcionarios ativos e inativos para a gestao administrativa.
+    /// </summary>
+    public async Task<IActionResult> ListManagedEmployees(
+        [FromQuery] string? search,
+        [FromQuery] int limit,
+        [FromServices] ListManagedEmployeesHandler handler)
+    {
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpGet("employees/{id}")]
+    [Authorize(Policy = "TenantAdministration")]
+    /// <summary>
+    /// Recupera os dados administrativos editaveis de um funcionario.
+    /// </summary>
+    public async Task<IActionResult> GetManagedEmployee(
+        string id,
+        [FromServices] GetManagedEmployeeHandler handler)
+    {
+        var result = await handler.HandleAsync(id, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpPost("employees")]
+    [Authorize(Policy = "TenantAdministration")]
+    /// <summary>
+    /// Cadastra um funcionario por meio do fluxo administrativo protegido.
+    /// </summary>
+    public async Task<IActionResult> CreateEmployee(
+        [FromBody] RegisterRequest request,
+        [FromServices] CreateEmployeeHandler handler)
+    {
+        var tenantId = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var result = await handler.HandleAsync(tenantId, request);
+        return this.ToActionResult(result, value => CreatedAtAction(nameof(GetManagedEmployee), new { id = value.Id }, new { message = value.Message }));
+    }
+
+    [HttpPut("employees/{id}")]
+    [Authorize(Policy = "TenantAdministration")]
+    /// <summary>
+    /// Atualiza dados administrativos sem receber ou substituir a senha.
+    /// </summary>
+    public async Task<IActionResult> UpdateEmployee(
+        string id,
+        [FromBody] UpdateEmployeeRequest request,
+        [FromServices] UpdateEmployeeHandler handler)
+    {
+        var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var result = await handler.HandleAsync(id, request, requesterId, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpPatch("employees/{id}/status")]
+    [Authorize(Roles = "Administrador")]
+    /// <summary>
+    /// Ativa ou inativa rapidamente um funcionario, preservando a autoprotesao do administrador.
+    /// </summary>
+    public async Task<IActionResult> ChangeEmployeeStatus(
+        string id,
+        [FromBody] ChangeEmployeeStatusRequest request,
+        [FromServices] ChangeEmployeeStatusHandler handler)
+    {
+        var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var result = await handler.HandleAsync(id, request, requesterId);
+        return this.ToActionResult(result, Ok);
+    }
+
+    [HttpDelete("employees/{id}")]
+    [Authorize(Roles = "Administrador")]
+    /// <summary>
+    /// Exclui definitivamente um funcionário e impede que o administrador remova o próprio usuário.
+    /// </summary>
+    public async Task<IActionResult> DeleteEmployee(
+        string id,
+        [FromServices] DeleteEmployeeHandler handler)
+    {
+        var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var result = await handler.HandleAsync(id, requesterId);
+        return this.ToActionResult(result, _ => NoContent());
+    }
+
     [AllowAnonymous]
     [HttpPost("register")]
     /// <summary>
@@ -31,8 +187,20 @@ public sealed class AuthController : ControllerBase
         [FromBody] RegisterRequest request,
         [FromServices] RegisterHandler handler)
     {
-        var result = await handler.HandleAsync(request);
-        return this.ToActionResult(result, value => CreatedAtAction(nameof(Register), new { id = value.Id }, new { message = value.Message }));
+        if (request.Organization is null || string.IsNullOrWhiteSpace(request.Organization.LegalName))
+        {
+            return BadRequest(new { message = "Organization legal name is required" });
+        }
+        var publicRequest = request with
+        {
+            Role = null,
+            Department = null,
+            Phone = null,
+            AccessLevel = "Administrador",
+            Active = true
+        };
+        var result = await handler.HandleAsync(publicRequest);
+        return this.ToActionResult(result, value => CreatedAtAction(nameof(Register), new { id = value.Id }, value));
     }
 
     [AllowAnonymous]

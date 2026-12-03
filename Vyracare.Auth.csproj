@@ -11,8 +11,10 @@
 
     <!-- Pacotes JWT -->
     <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="3.7.401.2" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
 
     <!-- Pacotes AWS Lambda corretos -->
     <PackageReference Include="Amazon.Lambda.Core" Version="2.5.1" />
@@ -20,7 +22,7 @@
     <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="1.8.0" />
 
     <!-- MongoDB -->
-    <PackageReference Include="MongoDB.Driver" Version="2.24.0" />
+    <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
 
     <!-- Swagger (opcional) -->
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
@@ -28,6 +30,7 @@
 
   <ItemGroup>
     <Compile Remove="Vyracare.Auth.Tests\**\*.cs" />
+    <Content Remove="Vyracare.Auth.Tests\**\*" />
     <EmbeddedResource Remove="Vyracare.Auth.Tests\**\*" />
     <None Remove="Vyracare.Auth.Tests\**\*" />
   </ItemGroup>
