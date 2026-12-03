@@ -12,6 +12,8 @@
     <!-- Pacotes JWT -->
     <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="3.7.401.2" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
 
     <!-- Pacotes AWS Lambda corretos -->
