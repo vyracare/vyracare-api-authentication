@@ -12,6 +12,7 @@ using System.Security.Claims;
 using Vyracare.Auth.Features.Auth.CreateOrganization;
 using Vyracare.Auth.Features.Auth.CreateEmployee;
 using Vyracare.Auth.Common.Security;
+using Vyracare.Auth.Features.Auth.Self;
 
 namespace Vyracare.Auth.Features.Auth;
 
@@ -24,6 +25,45 @@ namespace Vyracare.Auth.Features.Auth;
 /// </summary>
 public sealed class AuthController : ControllerBase
 {
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> GetOwnProfile([FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = await users.GetOwnPhotoAsync(id, tenant, membership);
+        if (photo is null) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+
+    [Authorize]
+    [HttpPut("me/photo")]
+    [RequestSizeLimit(750000)]
+    public async Task<IActionResult> SetOwnPhoto([FromBody] ProfilePhotoRequest request, [FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = ProfilePhoto.Normalize(request);
+        if (photo is null) return BadRequest(new { message = "Escolha uma imagem JPEG ou PNG válida de até 512 KB e 2048 pixels por lado." });
+        if (!await users.SetOwnPhotoAsync(id, tenant, membership, photo)) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+    [Authorize]
+    [HttpPut("me/password")]
+    public async Task<IActionResult> ChangeOwnPassword([FromBody] ChangePasswordRequest request, [FromServices] ChangePasswordHandler handler)
+    {
+        var result = await handler.HandleAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty, request);
+        return this.ToActionResult(result, Ok);
+    }
     [HttpPost("organization")]
     [Authorize]
     public async Task<IActionResult> CreateOrganization(
