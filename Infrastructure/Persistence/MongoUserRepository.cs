@@ -13,6 +13,38 @@ namespace Vyracare.Auth.Infrastructure.Persistence;
 /// </summary>
 public sealed class MongoUserRepository : IUserRepository
 {
+    private static FilterDefinition<UserDocument> OwnFilter(string id, string tenantId, string membershipId) =>
+        Builders<UserDocument>.Filter.Eq(x => x.Id, id)
+        & Builders<UserDocument>.Filter.Eq(x => x.Active, true)
+        & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId)
+        & Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", membershipId);
+
+    public async Task<string?> GetOwnPhotoAsync(string id, string tenantId, string membershipId)
+    {
+        if (!ObjectId.TryParse(id, out _)) return null;
+        var document = await _collection.Find(OwnFilter(id, tenantId, membershipId))
+            .Project(x => new { x.ProfilePhoto }).FirstOrDefaultAsync();
+        return document is null ? null : document.ProfilePhoto ?? string.Empty;
+    }
+
+    public async Task<bool> SetOwnPhotoAsync(string id, string tenantId, string membershipId, string photo)
+    {
+        if (!ObjectId.TryParse(id, out _)) return false;
+        var result = await _collection.UpdateOneAsync(OwnFilter(id, tenantId, membershipId),
+            Builders<UserDocument>.Update.Set(x => x.ProfilePhoto, photo));
+        return result.MatchedCount == 1;
+    }
+    public async Task<bool> ChangeOwnPasswordAsync(string id, string tenantId, string membershipId, string previousHash, string newHash)
+    {
+        if (!ObjectId.TryParse(id, out _)) return false;
+        var filter = Builders<UserDocument>.Filter.Eq(x => x.Id, id)
+            & Builders<UserDocument>.Filter.Eq(x => x.Active, true)
+            & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId)
+            & Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", membershipId)
+            & Builders<UserDocument>.Filter.Eq(x => x.PasswordHash, previousHash);
+        var result = await _collection.UpdateOneAsync(filter, Builders<UserDocument>.Update.Set(x => x.PasswordHash, newHash));
+        return result.ModifiedCount == 1;
+    }
     private readonly IMongoCollection<UserDocument> _collection;
 
     /// <summary>

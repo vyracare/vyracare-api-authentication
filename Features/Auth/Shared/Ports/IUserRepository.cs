@@ -8,6 +8,9 @@ namespace Vyracare.Auth.Features.Auth.Shared.Ports;
 /// </summary>
 public interface IUserRepository
 {
+    Task<bool> ChangeOwnPasswordAsync(string id, string tenantId, string membershipId, string previousHash, string newHash) => Task.FromResult(false);
+    Task<string?> GetOwnPhotoAsync(string id, string tenantId, string membershipId) => Task.FromResult<string?>(null);
+    Task<bool> SetOwnPhotoAsync(string id, string tenantId, string membershipId, string photo) => Task.FromResult(false);
     /// <summary>
     /// Recupera um usuário a partir do e-mail informado.
     /// </summary>
