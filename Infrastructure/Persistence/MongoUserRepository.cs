@@ -13,6 +13,38 @@ namespace Vyracare.Auth.Infrastructure.Persistence;
 /// </summary>
 public sealed class MongoUserRepository : IUserRepository
 {
+    private static FilterDefinition<UserDocument> OwnFilter(string id, string tenantId, string membershipId) =>
+        Builders<UserDocument>.Filter.Eq(x => x.Id, id)
+        & Builders<UserDocument>.Filter.Eq(x => x.Active, true)
+        & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId)
+        & Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", membershipId);
+
+    public async Task<string?> GetOwnPhotoAsync(string id, string tenantId, string membershipId)
+    {
+        if (!ObjectId.TryParse(id, out _)) return null;
+        var document = await _collection.Find(OwnFilter(id, tenantId, membershipId))
+            .Project(x => new { x.ProfilePhoto }).FirstOrDefaultAsync();
+        return document is null ? null : document.ProfilePhoto ?? string.Empty;
+    }
+
+    public async Task<bool> SetOwnPhotoAsync(string id, string tenantId, string membershipId, string photo)
+    {
+        if (!ObjectId.TryParse(id, out _)) return false;
+        var result = await _collection.UpdateOneAsync(OwnFilter(id, tenantId, membershipId),
+            Builders<UserDocument>.Update.Set(x => x.ProfilePhoto, photo));
+        return result.MatchedCount == 1;
+    }
+    public async Task<bool> ChangeOwnPasswordAsync(string id, string tenantId, string membershipId, string previousHash, string newHash)
+    {
+        if (!ObjectId.TryParse(id, out _)) return false;
+        var filter = Builders<UserDocument>.Filter.Eq(x => x.Id, id)
+            & Builders<UserDocument>.Filter.Eq(x => x.Active, true)
+            & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId)
+            & Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", membershipId)
+            & Builders<UserDocument>.Filter.Eq(x => x.PasswordHash, previousHash);
+        var result = await _collection.UpdateOneAsync(filter, Builders<UserDocument>.Update.Set(x => x.PasswordHash, newHash));
+        return result.ModifiedCount == 1;
+    }
     private readonly IMongoCollection<UserDocument> _collection;
 
     /// <summary>
@@ -65,6 +97,16 @@ public sealed class MongoUserRepository : IUserRepository
         return documents.Select(MapToDomain).ToArray();
     }
 
+    public async Task<IReadOnlyCollection<User>> SearchActiveInTenantAsync(string tenantId, string? search, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId)) return Array.Empty<User>();
+        var filter = Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq(item => item.Active, true) & BuildSearchFilter(search);
+        var documents = await _collection.Find(filter).SortBy(item => item.FullName)
+            .Limit(Math.Clamp(limit, 1, 20)).ToListAsync();
+        return documents.Select(MapToDomain).ToArray();
+    }
+
     /// <summary>
     /// Pesquisa todos os usuarios para a tela administrativa, preservando o filtro textual seguro.
     /// </summary>
@@ -79,6 +121,15 @@ public sealed class MongoUserRepository : IUserRepository
         return documents.Select(MapToDomain).ToArray();
     }
 
+    public async Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId)) return Array.Empty<User>();
+        var filter = Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) & BuildSearchFilter(search);
+        var documents = await _collection.Find(filter).SortBy(item => item.FullName)
+            .Limit(Math.Clamp(limit, 1, 100)).ToListAsync();
+        return documents.Select(MapToDomain).ToArray();
+    }
+
     /// <summary>
     /// Localiza um usuario pelo ObjectId sem propagar erro para identificadores malformados.
     /// </summary>
@@ -87,6 +138,27 @@ public sealed class MongoUserRepository : IUserRepository
         if (!ObjectId.TryParse(id, out _)) return null;
         var document = await _collection.Find(item => item.Id == id).FirstOrDefaultAsync();
         return document is null ? null : MapToDomain(document);
+    }
+
+    public async Task<User?> GetByIdInTenantAsync(string id, string tenantId)
+    {
+        if (!ObjectId.TryParse(id, out _) || string.IsNullOrWhiteSpace(tenantId)) return null;
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, id) & Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId);
+        var document = await _collection.Find(filter).FirstOrDefaultAsync();
+        return document is null ? null : MapToDomain(document);
+    }
+
+    public async Task<bool> UpdateEmployeeInTenantAsync(User user, string tenantId, string expectedRole)
+    {
+        if (!ObjectId.TryParse(user.Id, out _) || string.IsNullOrWhiteSpace(tenantId) || user.TenantAccess is null) return false;
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, user.Id) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.role", expectedRole);
+        var update = Builders<UserDocument>.Update.Set(item => item.FullName, user.FullName).Set(item => item.Email, user.Email)
+            .Set(item => item.Role, user.Role).Set(item => item.Department, user.Department).Set(item => item.Phone, user.Phone)
+            .Set(item => item.AccessLevel, user.AccessLevel).Set(item => item.Active, user.Active)
+            .Set("tenantAccess.role", user.TenantAccess.Role);
+        return (await _collection.UpdateOneAsync(filter, update)).MatchedCount == 1;
     }
 
     /// <summary>

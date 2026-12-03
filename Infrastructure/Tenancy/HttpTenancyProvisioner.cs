@@ -71,6 +71,16 @@ public sealed class HttpTenancyProvisioner : ITenancyProvisioner
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task ChangeMemberRoleAsync(string tenantId, string userId, string expectedRole, string role)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Put,
+            $"api/tenancy/internal/tenants/{Uri.EscapeDataString(tenantId)}/memberships/{Uri.EscapeDataString(userId)}/role")
+        { Content = JsonContent.Create(new { expectedRole, role }) };
+        AddInternalApiKey(message);
+        using var response = await _httpClient.SendAsync(message);
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<IReadOnlyCollection<TenantAccess>> GetMembershipsAsync(string userId)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get,
