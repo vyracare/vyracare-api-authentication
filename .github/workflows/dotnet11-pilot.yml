@@ -1,7 +1,7 @@
 ﻿name: .NET 11 authentication pilot (no deployment)
 on:
   push:
-    branches: [experiment/dotnet11-authentication]
+    branches: [experiment/dotnet11-authentication, experiment/dotnet11-auth-flow]
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,6 +44,8 @@ jobs:
           Mongo__ConnectionString: mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=1000
           Mongo__Database: synthetic_pilot
           Tenancy__InternalApiKey: synthetic-internal-key
+          TenancyApi__BaseUrl: http://127.0.0.1:51907
+          TenancyApi__InternalApiKey: synthetic-internal-key
           AWS_EC2_METADATA_DISABLED: 'true'
         run: |
           set -euo pipefail
@@ -55,6 +57,7 @@ jobs:
           for attempt in $(seq 1 30); do if curl -fsS http://127.0.0.1:51905/swagger/v1/swagger.json >/dev/null; then ready=true; break; fi; sleep 2; done
           if [ "$ready" != true ]; then cat /tmp/authentication-synthetic-pilot.log; exit 1; fi
           node experiments/dotnet11-authentication/auth-smoke.cjs
+          node experiments/dotnet11-authentication/register-login-smoke.cjs
   synthetic-package:
     uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/ci-dotnet11-synthetic.yml@e0075f21cd67cb7ccc7da5d4ca9800c705375404
     with:
