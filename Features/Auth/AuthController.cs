@@ -12,6 +12,7 @@ using System.Security.Claims;
 using Vyracare.Auth.Features.Auth.CreateOrganization;
 using Vyracare.Auth.Features.Auth.CreateEmployee;
 using Vyracare.Auth.Common.Security;
+using Vyracare.Auth.Features.Auth.Self;
 
 namespace Vyracare.Auth.Features.Auth;
 
@@ -24,7 +25,47 @@ namespace Vyracare.Auth.Features.Auth;
 /// </summary>
 public sealed class AuthController : ControllerBase
 {
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> GetOwnProfile([FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = await users.GetOwnPhotoAsync(id, tenant, membership);
+        if (photo is null) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+
+    [Authorize]
+    [HttpPut("me/photo")]
+    [RequestSizeLimit(750000)]
+    public async Task<IActionResult> SetOwnPhoto([FromBody] ProfilePhotoRequest request, [FromServices] Vyracare.Auth.Features.Auth.Shared.Ports.IUserRepository users)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var tenant = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var membership = User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tenant) || string.IsNullOrWhiteSpace(membership)) return Forbid();
+        var photo = ProfilePhoto.Normalize(request);
+        if (photo is null) return BadRequest(new { message = "Escolha uma imagem JPEG ou PNG válida de até 512 KB e 2048 pixels por lado." });
+        if (!await users.SetOwnPhotoAsync(id, tenant, membership, photo)) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { photo });
+    }
+    [Authorize]
+    [HttpPut("me/password")]
+    public async Task<IActionResult> ChangeOwnPassword([FromBody] ChangePasswordRequest request, [FromServices] ChangePasswordHandler handler)
+    {
+        var result = await handler.HandleAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty,
+            User.FindFirstValue(JwtClaimNames.MembershipId) ?? string.Empty, request);
+        return this.ToActionResult(result, Ok);
+    }
     [HttpPost("organization")]
+    [Authorize]
     public async Task<IActionResult> CreateOrganization(
         [FromBody] CreateOrganizationRequest request,
         [FromServices] CreateOrganizationHandler handler)
@@ -35,6 +76,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("employees")]
+    [Authorize]
     /// <summary>
     /// Pesquisa funcionarios ativos por nome, e-mail ou telefone para uso em seletores.
     /// </summary>
@@ -43,12 +85,12 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] SearchEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpGet("employees/manage")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Lista funcionarios ativos e inativos para a gestao administrativa.
     /// </summary>
@@ -57,12 +99,12 @@ public sealed class AuthController : ControllerBase
         [FromQuery] int limit,
         [FromServices] ListManagedEmployeesHandler handler)
     {
-        var result = await handler.HandleAsync(search, limit);
+        var result = await handler.HandleAsync(User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty, search, limit);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpGet("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Recupera os dados administrativos editaveis de um funcionario.
     /// </summary>
@@ -70,12 +112,12 @@ public sealed class AuthController : ControllerBase
         string id,
         [FromServices] GetManagedEmployeeHandler handler)
     {
-        var result = await handler.HandleAsync(id);
+        var result = await handler.HandleAsync(id, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 
     [HttpPost("employees")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Cadastra um funcionario por meio do fluxo administrativo protegido.
     /// </summary>
@@ -89,7 +131,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPut("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Atualiza dados administrativos sem receber ou substituir a senha.
     /// </summary>
@@ -99,7 +141,7 @@ public sealed class AuthController : ControllerBase
         [FromServices] UpdateEmployeeHandler handler)
     {
         var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        var result = await handler.HandleAsync(id, request, requesterId);
+        var result = await handler.HandleAsync(id, request, requesterId, User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty);
         return this.ToActionResult(result, Ok);
     }
 

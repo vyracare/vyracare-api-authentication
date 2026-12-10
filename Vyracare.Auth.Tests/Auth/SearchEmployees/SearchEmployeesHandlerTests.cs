@@ -10,11 +10,12 @@ public sealed class SearchEmployeesHandlerTests
     public async Task Deve_retornar_apenas_dados_operacionais_dos_funcionarios_ativos()
     {
         var repository = new FakeUserRepository([
-            new User { Id = "1", FullName = "Ana Silva", Email = "ana@vyracare.com", Phone = "11999999999", Role = "Esteticista", Active = true },
-            new User { Id = "2", FullName = "Inativo", Email = "inativo@vyracare.com", Active = false }
+            new User { Id = "1", FullName = "Ana Silva", Email = "ana@vyracare.com", Phone = "11999999999", Role = "Esteticista", Active = true, TenantAccess = new TenantAccess("a", "1", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) },
+            new User { Id = "2", FullName = "Inativo", Email = "inativo@vyracare.com", Active = false, TenantAccess = new TenantAccess("a", "2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) },
+            new User { Id = "3", FullName = "Outro tenant", Email = "other@example.invalid", Active = true, TenantAccess = new TenantAccess("b", "3", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) }
         ]);
 
-        var result = await new SearchEmployeesHandler(repository).HandleAsync("ana", 10);
+        var result = await new SearchEmployeesHandler(repository).HandleAsync("a", "ana", 10);
 
         Assert.True(result.IsSuccess);
         var employee = Assert.Single(result.Value!);
@@ -30,6 +31,12 @@ public sealed class SearchEmployeesHandlerTests
         {
             Search = search;
             return Task.FromResult<IReadOnlyCollection<User>>(users.Where(user => user.Active).Take(limit).ToArray());
+        }
+
+        public Task<IReadOnlyCollection<User>> SearchActiveInTenantAsync(string tenantId, string? search, int limit)
+        {
+            Search = search;
+            return Task.FromResult<IReadOnlyCollection<User>>(users.Where(user => user.Active && user.TenantAccess?.TenantId == tenantId).Take(limit).ToArray());
         }
 
         public Task<IReadOnlyCollection<User>> SearchAllAsync(string? search, int limit) => Task.FromResult(users);
