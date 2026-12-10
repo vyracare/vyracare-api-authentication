@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Vyracare.Auth.Common.Configuration;
+using Vyracare.Auth.Common.Security;
 using Vyracare.Auth.Infrastructure;
 using Vyracare.Auth.Infrastructure.DependencyInjection;
 
@@ -14,6 +15,7 @@ var configuration = builder.Configuration;
 builder.Services.Configure<MongoOptions>(configuration.GetSection(MongoOptions.SectionName));
 builder.Services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
 builder.Services.Configure<CorsOptions>(configuration.GetSection(CorsOptions.SectionName));
+builder.Services.Configure<TenancyApiOptions>(configuration.GetSection(TenancyApiOptions.SectionName));
 
 builder.Services.AddMongo();
 builder.Services.AddAuthCore();
@@ -44,7 +46,8 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = jwtOptions.Issuer,
         ValidAudience = jwtOptions.Audience,
-        IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtOptions.Key))
+        IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtOptions.Key)),
+        RoleClaimType = JwtClaimNames.AccessLevel
     };
 });
 
@@ -62,7 +65,13 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("TenantAdministration", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.User.IsInRole("Administrador") ||
+        context.User.HasClaim(JwtClaimNames.TenantRole, "Owner") ||
+        context.User.HasClaim(JwtClaimNames.TenantRole, "Administrator")));
+});
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
