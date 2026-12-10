@@ -1,0 +1,54 @@
+﻿name: .NET 11 authentication pilot (no deployment)
+on:
+  push:
+    branches: [experiment/dotnet11-authentication]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 11.0.101
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+      - name: Audit and test dependencies
+        run: |
+          set -euo pipefail
+          for project in Vyracare.Auth.csproj Vyracare.Auth.Tests/Vyracare.Auth.Tests.csproj; do
+            dotnet restore "$project" --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+          done
+          dotnet test Vyracare.Auth.Tests/Vyracare.Auth.Tests.csproj -c Release --no-restore
+      - name: Verify synthetic HTTP authorization
+        env:
+          ASPNETCORE_URLS: http://127.0.0.1:51905
+          Jwt__Key: synthetic-signing-key-do-not-use-for-real
+          Jwt__Issuer: synthetic
+          Jwt__Audience: synthetic
+          Mongo__ConnectionString: mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=1000
+          Mongo__Database: synthetic_pilot
+          Tenancy__InternalApiKey: synthetic-internal-key
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          printf '%s\n' '{"Jwt":{"Issuer":"synthetic","Audience":"synthetic"},"Mongo":{"Database":"synthetic_pilot"}}' > appsettings.json
+          dotnet run --no-build -c Release --project Vyracare.Auth.csproj > /tmp/authentication-synthetic-pilot.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 30); do if curl -fsS http://127.0.0.1:51905/swagger/v1/swagger.json >/dev/null; then ready=true; break; fi; sleep 2; done
+          if [ "$ready" != true ]; then cat /tmp/authentication-synthetic-pilot.log; exit 1; fi
+          node experiments/dotnet11-authentication/auth-smoke.cjs
+  synthetic-package:
+    uses: vyracare/vyracare-infra-pipes-dot-net/.github/workflows/ci-dotnet11-synthetic.yml@e0075f21cd67cb7ccc7da5d4ca9800c705375404
+    with:
+      project-path: Vyracare.Auth.csproj
+      assembly-name: Vyracare.Auth
+      infrastructure-revision: e0075f21cd67cb7ccc7da5d4ca9800c705375404
