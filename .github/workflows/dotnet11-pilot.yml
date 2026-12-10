@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' '{"Jwt":{"Issuer":"synthetic","Audience":"synthetic"},"Mongo":{"Database":"synthetic_pilot"}}' > appsettings.json
-          dotnet run --no-build -c Release --project Vyracare.Auth.csproj > /tmp/authentication-synthetic-pilot.log 2>&1 &
+          dotnet run --no-build --no-launch-profile -c Release --project Vyracare.Auth.csproj > /tmp/authentication-synthetic-pilot.log 2>&1 &
           app_pid=$!
           trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
           ready=false
