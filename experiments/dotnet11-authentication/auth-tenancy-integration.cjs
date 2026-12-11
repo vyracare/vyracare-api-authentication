@@ -32,5 +32,17 @@ function claims(token) {assert.equal(typeof token,'string');const parts=token.sp
  assert.equal(claims(login.body.token).tenant_id,created[0].tenantId);
  const wrongTenant=await request(tenancy,`/api/tenancy/tenants/${created[1].tenantId}/invitations`,'POST',{email:`invite-${run}@example.invalid`,role:'Member'},{authorization:`Bearer ${login.body.token}`});
  assert.equal(wrongTenant.status,403);
- console.log('PASS synthetic registration and login across actual auth and tenancy services, 30-day trial and isolation');
+ const invitation=await request(tenancy,`/api/tenancy/tenants/${created[0].tenantId}/invitations`,'POST',{email:accounts[1].email,role:'Member'},{authorization:`Bearer ${created[0].token}`});
+ assert.equal(invitation.status,200); assert.equal(typeof invitation.body.token,'string');
+ const wrongUser=await request(tenancy,'/api/tenancy/invitations/accept','POST',{token:invitation.body.token},{authorization:`Bearer ${created[0].token}`});
+ assert.equal(wrongUser.status,403);
+ const accepted=await request(tenancy,'/api/tenancy/invitations/accept','POST',{token:invitation.body.token},{authorization:`Bearer ${created[1].token}`});
+ assert.equal(accepted.status,200); assert.equal(accepted.body.tenantId,created[0].tenantId); assert.equal(accepted.body.role,'Member');
+ const replay=await request(tenancy,'/api/tenancy/invitations/accept','POST',{token:invitation.body.token},{authorization:`Bearer ${created[1].token}`});
+ assert.equal(replay.status,400);
+ const memberships=await request(tenancy,`/api/tenancy/internal/users/${created[1].id}/memberships`,'GET',null,{'x-internal-api-key':'synthetic-internal-key'});
+ assert.equal(memberships.status,200); assert.equal(memberships.body.length,2);
+ assert.deepEqual(new Set(memberships.body.map(item=>item.tenantId)),new Set([created[0].tenantId,created[1].tenantId]));
+ assert.equal(memberships.body.find(item=>item.tenantId===created[0].tenantId).role,'Member');
+ console.log('PASS synthetic registration, login, invitation acceptance, replay and isolation');
 })().catch(error=>{console.error(error.message);process.exitCode=1});
