@@ -1,7 +1,7 @@
-﻿name: .NET 11 integrated authentication and tenancy (no deployment)
+name: .NET 11 integrated authentication and tenancy (no deployment)
 on:
   push:
-    branches: [experiment/dotnet11-auth-tenancy-integration, experiment/dotnet11-authentication, experiment/dotnet11-invitation-integration]
+    branches: [experiment/dotnet11-auth-tenancy-integration, experiment/dotnet11-authentication, experiment/dotnet11-invitation-integration, experiment/dotnet11-invite-http-transaction]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,16 +9,15 @@ jobs:
   synthetic-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      mongo:
-        image: mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1
-        ports: ['27017:27017']
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 6
     steps:
+      - name: Start disposable MongoDB replica set
+        run: |
+          set -euo pipefail
+          docker run -d --name synthetic-integration-mongo -p 127.0.0.1:27017:27017 mongo@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1 mongod --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 40); do if docker exec synthetic-integration-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1; then break; fi; sleep 1; done
+          docker exec synthetic-integration-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for attempt in $(seq 1 40); do if docker exec synthetic-integration-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then exit 0; fi; sleep 1; done
+          exit 1
       - name: Checkout authentication pilot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: vyracare/vyracare-api-tenancy
-          ref: 3758ad17b6f8546432edd94d4dae66ca5fab14bf
+          ref: 43ef6efc03198dde6153e59e63c751a3ffa68210
           token: ${{ secrets.PAT_TOKEN }}
           path: tenancy
           persist-credentials: false

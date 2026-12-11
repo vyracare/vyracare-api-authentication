@@ -1,4 +1,4 @@
-﻿const assert = require('node:assert/strict');
+const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const auth = new URL('http://127.0.0.1:51905');
 const tenancy = new URL('http://127.0.0.1:51906');
@@ -44,5 +44,13 @@ function claims(token) {assert.equal(typeof token,'string');const parts=token.sp
  assert.equal(memberships.status,200); assert.equal(memberships.body.length,2);
  assert.deepEqual(new Set(memberships.body.map(item=>item.tenantId)),new Set([created[0].tenantId,created[1].tenantId]));
  assert.equal(memberships.body.find(item=>item.tenantId===created[0].tenantId).role,'Member');
+ const concurrentInvite=await request(tenancy,`/api/tenancy/tenants/${created[1].tenantId}/invitations`,'POST',{email:accounts[0].email,role:'Member'},{authorization:`Bearer ${created[1].token}`});
+ assert.equal(concurrentInvite.status,200);
+ const concurrent=await Promise.all(Array.from({length:8},()=>request(tenancy,'/api/tenancy/invitations/accept','POST',{token:concurrentInvite.body.token},{authorization:`Bearer ${created[0].token}`})));
+ assert.equal(concurrent.filter(item=>item.status===200).length,1);
+ assert.ok(concurrent.every(item=>item.status===200||item.status===400));
+ const finalMemberships=await request(tenancy,`/api/tenancy/internal/users/${created[0].id}/memberships`,'GET',null,{'x-internal-api-key':'synthetic-internal-key'});
+ assert.equal(finalMemberships.status,200); assert.equal(finalMemberships.body.length,2);
+ assert.equal(finalMemberships.body.filter(item=>item.tenantId===created[1].tenantId).length,1);
  console.log('PASS synthetic registration, login, invitation acceptance, replay and isolation');
 })().catch(error=>{console.error(error.message);process.exitCode=1});
