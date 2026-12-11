@@ -1,7 +1,7 @@
 name: .NET 11 integrated authentication and tenancy (no deployment)
 on:
   push:
-    branches: [experiment/dotnet11-auth-tenancy-integration, experiment/dotnet11-authentication, experiment/dotnet11-invitation-integration, experiment/dotnet11-invite-http-transaction, experiment/dotnet11-invite-response-loss]
+    branches: [experiment/dotnet11-auth-tenancy-integration, experiment/dotnet11-authentication, experiment/dotnet11-invitation-integration, experiment/dotnet11-invite-http-transaction, experiment/dotnet11-invite-response-loss, experiment/dotnet11-invite-replay-http]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: vyracare/vyracare-api-tenancy
-          ref: 43ef6efc03198dde6153e59e63c751a3ffa68210
+          ref: ec1d0c330aafda9c867a1834f16357f5bb8a2b15
           token: ${{ secrets.PAT_TOKEN }}
           path: tenancy
           persist-credentials: false
