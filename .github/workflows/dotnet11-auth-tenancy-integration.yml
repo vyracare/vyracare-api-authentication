@@ -1,7 +1,7 @@
 ﻿name: .NET 11 integrated authentication and tenancy (no deployment)
 on:
   push:
-    branches: [experiment/dotnet11-auth-tenancy-integration]
+    branches: [experiment/dotnet11-auth-tenancy-integration, experiment/dotnet11-authentication]
   workflow_dispatch:
 permissions:
   contents: read
