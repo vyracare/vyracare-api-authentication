@@ -13,7 +13,7 @@ async function request(base,path,method,body,headers={}) {
 }
 function claims(token) {assert.equal(typeof token,'string');const parts=token.split('.');assert.equal(parts.length,3);return JSON.parse(Buffer.from(parts[1],'base64url').toString());}
 (async()=>{
- const accounts=[0,1].map(i=>({email:`synthetic-${i}-${run}@example.invalid`,password,fullName:`Pessoa sintÃƒÂ©tica ${i}`,organization:{legalName:`ClÃƒÂ­nica sintÃƒÂ©tica ${i}`,tradeName:`Teste ${i}`,document:null}}));
+ const accounts=[0,1].map(i=>({email:`synthetic-${i}-${run}@example.invalid`,password,fullName:`Pessoa sintÃƒÆ’Ã‚Â©tica ${i}`,organization:{legalName:`ClÃƒÆ’Ã‚Â­nica sintÃƒÆ’Ã‚Â©tica ${i}`,tradeName:`Teste ${i}`,document:null}}));
  const created=[];
  for(const account of accounts) {
   const result=await request(auth,'/api/auth/register','POST',account);
@@ -41,6 +41,8 @@ function claims(token) {assert.equal(typeof token,'string');const parts=token.sp
  assert.equal(accepted.status,200); assert.equal(accepted.body.tenantId,created[0].tenantId); assert.equal(accepted.body.role,'Member');
  const replay=await request(tenancy,'/api/tenancy/invitations/accept','POST',{token:invitation.body.token},{authorization:`Bearer ${created[1].token}`});
  assert.equal(replay.status,200); assert.equal(replay.body.membershipId,accepted.body.membershipId);
+ const replayWrongUser=await request(tenancy,'/api/tenancy/invitations/accept','POST',{token:invitation.body.token},{authorization:`Bearer ${created[0].token}`});
+ assert.equal(replayWrongUser.status,403);
  const memberships=await request(tenancy,`/api/tenancy/internal/users/${created[1].id}/memberships`,'GET',null,{'x-internal-api-key':'synthetic-internal-key'});
  assert.equal(memberships.status,200); assert.equal(memberships.body.length,2);
  assert.deepEqual(new Set(memberships.body.map(item=>item.tenantId)),new Set([created[0].tenantId,created[1].tenantId]));
@@ -53,7 +55,7 @@ function claims(token) {assert.equal(typeof token,'string');const parts=token.sp
  const finalMemberships=await request(tenancy,`/api/tenancy/internal/users/${created[0].id}/memberships`,'GET',null,{'x-internal-api-key':'synthetic-internal-key'});
  assert.equal(finalMemberships.status,200); assert.equal(finalMemberships.body.length,2);
  assert.equal(finalMemberships.body.filter(item=>item.tenantId===created[1].tenantId).length,1);
- const lostAccount={email:`lost-${run}@example.invalid`,password,fullName:'Pessoa sintÃ©tica perda',organization:{legalName:'ClÃ­nica sintÃ©tica perda',tradeName:'Teste perda',document:null}};
+ const lostAccount={email:`lost-${run}@example.invalid`,password,fullName:'Pessoa sintÃƒÂ©tica perda',organization:{legalName:'ClÃƒÂ­nica sintÃƒÂ©tica perda',tradeName:'Teste perda',document:null}};
  const lostUser=await request(auth,'/api/auth/register','POST',lostAccount); assert.equal(lostUser.status,201);
  const lostInvite=await request(tenancy,`/api/tenancy/tenants/${created[0].tenantId}/invitations`,'POST',{email:lostAccount.email,role:'Member'},{authorization:`Bearer ${created[0].token}`}); assert.equal(lostInvite.status,200);
  let upstreamStatus=null, proxyError=null;
