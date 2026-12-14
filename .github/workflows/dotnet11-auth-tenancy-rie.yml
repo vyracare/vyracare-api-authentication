@@ -67,18 +67,8 @@ jobs:
             -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' -e 'Jwt__Key=synthetic-signing-key-do-not-use-for-real' \
             -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
             -e 'Mongo__Database=synthetic' -e 'TenancyApi__BaseUrl=http://tenancy:51907' -e 'TenancyApi__InternalApiKey=synthetic-internal-key' auth-tenancy-rie unused)"
-          for port in 5100 5096; do
-            ready=false
-            for attempt in $(seq 1 30); do
-              if curl --max-time 10 -fsS -X POST "http://127.0.0.1:$port/2015-03-31/functions/function/invocations" -H 'content-type: application/json' \
-                -d '{"version":"2.0","routeKey":"GET /swagger/v1/swagger.json","rawPath":"/swagger/v1/swagger.json","rawQueryString":"","headers":{"host":"localhost"},"requestContext":{"http":{"method":"GET","path":"/swagger/v1/swagger.json","protocol":"HTTP/1.1","sourceIp":"127.0.0.1"}},"isBase64Encoded":false}' \
-                | python3 -c 'import json,sys; assert json.load(sys.stdin).get("statusCode") == 200'; then ready=true; break; fi
-              sleep 2
-            done
-            if [ "$ready" != true ]; then docker logs "$auth"; docker logs "$tenancy"; exit 1; fi
-          done
           if ! docker run --rm --network "container:$auth" -v "$PWD/experiments/dotnet11-authentication:/app:ro" -v "$PWD/experimental-infra/infra-generic:/scripts:ro" \
-            --entrypoint /bin/sh node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
-            -c 'node /scripts/lambda_auth_http_proxy.cjs & proxy=$!; trap "kill $proxy 2>/dev/null || true" EXIT; sleep 1; node /app/auth-tenancy-rie-smoke.cjs'; then
+            --entrypoint node node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
+            /app/auth-tenancy-rie-runner.cjs; then
             docker logs "$auth"; docker logs "$tenancy"; docker logs "$tenancy_proxy"; exit 1
           fi
