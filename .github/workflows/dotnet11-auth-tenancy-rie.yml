@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: auth-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +44,7 @@ jobs:
           }
           trap cleanup EXIT
           mkdir -p "$work/auth" "$work/tenancy" "$work/icu"
-          dotnet publish Vyracare.Auth.csproj -c Release -r linux-x64 --self-contained true -o "$work/auth"
+          dotnet publish auth-source/Vyracare.Auth.csproj -c Release -r linux-x64 --self-contained true -o "$work/auth"
           dotnet publish synthetic-tenancy/Vyracare.Tenancy.csproj -c Release -r linux-x64 --self-contained true -o "$work/tenancy"
           docker build -f experimental-infra/infra-generic/Dockerfile.synthetic-icu -t auth-tenancy-rie experimental-infra/infra-generic
           docker run --rm --network none --entrypoint /bin/sh -v "$work/icu:/out" auth-tenancy-rie -c 'for lib in libicudata libicui18n libicuuc; do cp -L "/usr/lib64/$lib.so.67" "/out/$lib.so.67"; done'
@@ -62,13 +63,13 @@ jobs:
             -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' -e 'Jwt__Key=synthetic-signing-key-do-not-use-for-real' \
             -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
             -e 'Mongo__Database=synthetic' -e 'Tenancy__InternalApiKey=synthetic-internal-key' auth-tenancy-rie unused)"
-          tenancy_proxy="$(docker run -d --network "container:$tenancy" -v "$PWD/experiments/dotnet11-authentication:/app:ro" \
+          tenancy_proxy="$(docker run -d --network "container:$tenancy" -v "$PWD/auth-source/experiments/dotnet11-authentication:/app:ro" \
             --entrypoint node node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f /app/tenancy-rie-proxy.cjs)"
           auth="$(docker run -d --network "$network" -p 127.0.0.1:5096:8080 -v "$work/auth-stage:/var/task:ro" \
             -e 'DOTNET_SYSTEM_GLOBALIZATION_APPLOCALICU=67' -e 'Jwt__Key=synthetic-signing-key-do-not-use-for-real' \
             -e 'Jwt__Issuer=synthetic' -e 'Jwt__Audience=synthetic' -e 'Mongo__ConnectionString=mongodb://mongo:27017/?serverSelectionTimeoutMS=5000' \
             -e 'Mongo__Database=synthetic' -e 'TenancyApi__BaseUrl=http://tenancy:51907' -e 'TenancyApi__InternalApiKey=synthetic-internal-key' auth-tenancy-rie unused)"
-          if ! docker run --rm --network "container:$auth" -v "$PWD/experiments/dotnet11-authentication:/app:ro" -v "$PWD/experimental-infra/infra-generic:/scripts:ro" \
+          if ! docker run --rm --network "container:$auth" -v "$PWD/auth-source/experiments/dotnet11-authentication:/app:ro" -v "$PWD/experimental-infra/infra-generic:/scripts:ro" \
             --entrypoint node node@sha256:cc20f01f0ea153efb1ec65804424f45637920784bba93874171d228c386fcb5f \
             /app/auth-tenancy-rie-runner.cjs; then
             docker logs "$auth"; docker logs "$tenancy"; docker logs "$tenancy_proxy"; exit 1
