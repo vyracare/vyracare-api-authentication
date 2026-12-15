@@ -20,6 +20,12 @@ jobs:
           path: synthetic-tenancy
           token: ${{ secrets.PAT_TOKEN }}
           persist-credentials: false
+      - name: Verify checkout did not persist authentication headers
+        run: |
+          if git -C synthetic-tenancy config --local --get-regexp '^http\..*\.extraheader$' >/dev/null; then
+            echo 'Unexpected persisted checkout authentication header' >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vyracare/vyracare-infra-pipes-dot-net
