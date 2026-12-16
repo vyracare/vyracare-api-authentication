@@ -1,7 +1,7 @@
 name: .NET 11 auth and tenancy emulator integration (no deployment)
 on:
   push:
-    branches: [experiment/dotnet11-rie-auth-tenancy]
+    branches: [experiment/dotnet11-rie-auth-tenancy, experiment/dotnet11-auth-least-privilege]
 permissions:
   contents: read
 jobs:
@@ -13,12 +13,20 @@ jobs:
         with:
           path: auth-source
           persist-credentials: false
+      - name: Require dedicated read-only tenancy credential
+        env:
+          TENANCY_READ_TOKEN: ${{ secrets.TENANCY_READ_TOKEN }}
+        run: |
+          if [ -z "$TENANCY_READ_TOKEN" ]; then
+            echo 'TENANCY_READ_TOKEN must be configured with contents:read on the tenancy repository only.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: vyracare/vyracare-api-tenancy
           ref: ac6217823599380114d3e9270d8f5e29dcc1726b
           path: synthetic-tenancy
-          token: ${{ secrets.PAT_TOKEN }}
+          token: ${{ secrets.TENANCY_READ_TOKEN }}
           persist-credentials: false
       - name: Verify checkout did not persist authentication headers
         run: |
