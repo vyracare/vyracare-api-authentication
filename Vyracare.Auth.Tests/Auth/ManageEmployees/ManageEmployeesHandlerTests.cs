@@ -81,10 +81,51 @@ public sealed class ManageEmployeesHandlerTests
     {
         var repository = new Repository();
         var result = await new ChangeEmployeeStatusHandler(repository)
-            .HandleAsync("1", new ChangeEmployeeStatusRequest(false), "1");
+            .HandleAsync("1", new ChangeEmployeeStatusRequest(false), "1", "tenant-a");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(UseCaseErrorType.Validation, result.ErrorType);
+        Assert.True(repository.Users[0].Active);
+    }
+
+    [Fact]
+    public async Task Deve_alterar_status_apenas_na_empresa_atual()
+    {
+        var repository = new Repository();
+        var handler = new ChangeEmployeeStatusHandler(repository);
+
+        var denied = await handler.HandleAsync("1", new ChangeEmployeeStatusRequest(false), "admin", "tenant-b");
+        Assert.Equal(UseCaseErrorType.NotFound, denied.ErrorType);
+        Assert.True(repository.Users[0].Active);
+
+        var updated = await handler.HandleAsync("1", new ChangeEmployeeStatusRequest(false), "admin", "tenant-a");
+        Assert.True(updated.IsSuccess);
+        Assert.False(updated.Value!.Active);
+        Assert.Equal("hash-original", repository.Users[0].PasswordHash);
+    }
+
+    [Fact]
+    public async Task Deve_impedir_inativacao_do_proprietario()
+    {
+        var repository = new Repository();
+        var owner = repository.Users[0];
+        owner.TenantAccess = owner.TenantAccess! with { Role = "Owner" };
+
+        var result = await new ChangeEmployeeStatusHandler(repository)
+            .HandleAsync("1", new ChangeEmployeeStatusRequest(false), "admin", "tenant-a");
+
+        Assert.Equal(UseCaseErrorType.Validation, result.ErrorType);
+        Assert.True(owner.Active);
+    }
+
+    [Fact]
+    public async Task Deve_recusar_inativacao_quando_o_vinculo_muda_antes_da_gravacao()
+    {
+        var repository = new Repository { FailUpdate = true };
+        var result = await new ChangeEmployeeStatusHandler(repository)
+            .HandleAsync("1", new ChangeEmployeeStatusRequest(false), "admin", "tenant-a");
+
+        Assert.Equal(UseCaseErrorType.NotFound, result.ErrorType);
         Assert.True(repository.Users[0].Active);
     }
 
@@ -150,6 +191,14 @@ public sealed class ManageEmployeesHandlerTests
         public Task<IReadOnlyCollection<User>> SearchAllInTenantAsync(string tenantId, string? search, int limit) => Task.FromResult<IReadOnlyCollection<User>>(Users.Where(user => user.TenantAccess?.TenantId == tenantId).Take(limit).ToArray());
         public Task<User> AddAsync(User user) => Task.FromResult(user);
         public Task<bool> UpdateAsync(User user) => Task.FromResult(true);
+        public async Task<bool> SetActiveInTenantAsync(string id, string tenantId, string expectedRole, bool active)
+        {
+            var user = await GetByIdInTenantAsync(id, tenantId);
+            if (FailUpdate || user is null || user.TenantAccess?.Role != expectedRole) return false;
+            user.Active = active;
+            return true;
+        }
+
         public Task<bool> SetActiveAsync(string id, bool active)
         {
             var user = Users.FirstOrDefault(item => item.Id == id);

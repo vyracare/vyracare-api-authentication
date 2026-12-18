@@ -42,6 +42,8 @@ public interface IUserRepository
 
     Task<User?> GetByIdInTenantAsync(string id, string tenantId) => throw new NotSupportedException();
     Task<bool> UpdateEmployeeInTenantAsync(User user, string tenantId, string expectedRole) => throw new NotSupportedException();
+    Task<bool> SetActiveInTenantAsync(string id, string tenantId, string expectedRole, bool active) =>
+        throw new NotSupportedException();
 
     /// <summary>
     /// Atualiza os dados cadastrais e de acesso sem alterar a credencial do usuario.
