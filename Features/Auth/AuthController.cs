@@ -146,7 +146,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPatch("employees/{id}/status")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Ativa ou inativa rapidamente um funcionario, preservando a autoprotesao do administrador.
     /// </summary>
@@ -156,7 +156,8 @@ public sealed class AuthController : ControllerBase
         [FromServices] ChangeEmployeeStatusHandler handler)
     {
         var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        var result = await handler.HandleAsync(id, request, requesterId);
+        var tenantId = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var result = await handler.HandleAsync(id, request, requesterId, tenantId);
         return this.ToActionResult(result, Ok);
     }
 

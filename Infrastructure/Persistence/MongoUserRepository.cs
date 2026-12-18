@@ -161,6 +161,17 @@ public sealed class MongoUserRepository : IUserRepository
         return (await _collection.UpdateOneAsync(filter, update)).MatchedCount == 1;
     }
 
+    public async Task<bool> SetActiveInTenantAsync(string id, string tenantId, string expectedRole, bool active)
+    {
+        if (!ObjectId.TryParse(id, out _) || string.IsNullOrWhiteSpace(tenantId)) return false;
+
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, id) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.role", expectedRole);
+        var update = Builders<UserDocument>.Update.Set(item => item.Active, active);
+        return (await _collection.UpdateOneAsync(filter, update)).MatchedCount == 1;
+    }
+
     /// <summary>
     /// Atualiza somente os campos administrativos do usuario e preserva senha e data de criacao.
     /// </summary>

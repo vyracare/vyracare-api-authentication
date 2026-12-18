@@ -14,20 +14,31 @@ public sealed class ChangeEmployeeStatusHandler(IUserRepository repository)
     public async Task<UseCaseResult<EmployeeManagementResponse>> HandleAsync(
         string id,
         ChangeEmployeeStatusRequest request,
-        string? requesterId)
+        string? requesterId,
+        string tenantId)
     {
         if (!request.Active && string.Equals(id, requesterId, StringComparison.Ordinal))
         {
             return UseCaseResult<EmployeeManagementResponse>.Failure(UseCaseErrorType.Validation, "You cannot deactivate your own user");
         }
 
-        var user = await repository.GetByIdAsync(id);
-        if (user is null)
+        var user = await repository.GetByIdInTenantAsync(id, tenantId);
+        if (user?.TenantAccess is null)
         {
             return UseCaseResult<EmployeeManagementResponse>.Failure(UseCaseErrorType.NotFound, "Employee not found");
         }
 
-        await repository.SetActiveAsync(id, request.Active);
+        var expectedRole = user.TenantAccess.Role;
+        if (!request.Active && string.Equals(expectedRole, "Owner", StringComparison.OrdinalIgnoreCase))
+        {
+            return UseCaseResult<EmployeeManagementResponse>.Failure(UseCaseErrorType.Validation, "Owner access cannot be removed");
+        }
+
+        if (!await repository.SetActiveInTenantAsync(id, tenantId, expectedRole, request.Active))
+        {
+            return UseCaseResult<EmployeeManagementResponse>.Failure(UseCaseErrorType.NotFound, "Employee not found");
+        }
+
         user.Active = request.Active;
         return UseCaseResult<EmployeeManagementResponse>.Success(EmployeeManagementMapper.ToResponse(user));
     }
