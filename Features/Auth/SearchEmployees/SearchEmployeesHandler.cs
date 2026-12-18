@@ -16,10 +16,13 @@ public sealed class SearchEmployeesHandler
     }
 
     public async Task<UseCaseResult<IReadOnlyCollection<EmployeeSearchResponse>>> HandleAsync(
+        string tenantId,
         string? search,
         int limit = 20)
     {
-        var users = await _repository.SearchActiveAsync(search, limit <= 0 ? 20 : limit);
+        if (string.IsNullOrWhiteSpace(tenantId))
+            return UseCaseResult<IReadOnlyCollection<EmployeeSearchResponse>>.Failure(UseCaseErrorType.Unauthorized, "Tenant context is required");
+        var users = await _repository.SearchActiveInTenantAsync(tenantId, search, limit <= 0 ? 20 : limit);
         var response = users.Select(user => new EmployeeSearchResponse(
             user.Id ?? string.Empty,
             user.FullName ?? user.Email,

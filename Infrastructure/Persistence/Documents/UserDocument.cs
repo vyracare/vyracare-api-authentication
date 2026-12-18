@@ -9,6 +9,8 @@ namespace Vyracare.Auth.Infrastructure.Persistence.Documents;
 /// </summary>
 public sealed class UserDocument
 {
+    [BsonElement("profilePhoto")]
+    public string? ProfilePhoto { get; set; }
     [BsonId]
     [BsonRepresentation(BsonType.ObjectId)]
     /// <summary>
