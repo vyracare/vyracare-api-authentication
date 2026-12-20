@@ -212,6 +212,36 @@ public sealed class MongoUserRepository : IUserRepository
         return result.DeletedCount > 0;
     }
 
+    public async Task<bool> DeleteInTenantAsync(string id, string tenantId, string membershipId, string expectedRole)
+    {
+        if (!ObjectId.TryParse(id, out _) || string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(membershipId)) return false;
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, id) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", tenantId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", membershipId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.role", expectedRole);
+        var result = await _collection.DeleteOneAsync(filter);
+        return result.DeletedCount == 1;
+    }
+
+    public async Task<bool> RestoreTenantAccessIfUnchangedAsync(string id, string expectedTenantId, string expectedMembershipId, TenantAccess restoredAccess)
+    {
+        if (!ObjectId.TryParse(id, out _) || string.IsNullOrWhiteSpace(expectedTenantId) || string.IsNullOrWhiteSpace(expectedMembershipId)) return false;
+        var document = new TenantAccessDocument
+        {
+            TenantId = restoredAccess.TenantId,
+            MembershipId = restoredAccess.MembershipId,
+            Role = restoredAccess.Role,
+            Status = restoredAccess.Status,
+            TrialStartsAtUtc = restoredAccess.TrialStartsAtUtc,
+            TrialEndsAtUtc = restoredAccess.TrialEndsAtUtc
+        };
+        var filter = Builders<UserDocument>.Filter.Eq(item => item.Id, id) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.tenantId", expectedTenantId) &
+            Builders<UserDocument>.Filter.Eq("tenantAccess.membershipId", expectedMembershipId);
+        var result = await _collection.UpdateOneAsync(filter, Builders<UserDocument>.Update.Set(item => item.TenantAccess, document));
+        return result.MatchedCount == 1;
+    }
+
     /// <summary>
     /// Insere um novo usuário na collection e devolve a entidade com o identificador persistido.
     /// </summary>

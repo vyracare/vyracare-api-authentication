@@ -71,6 +71,18 @@ public sealed class HttpTenancyProvisioner : ITenancyProvisioner
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task<bool> RemoveMemberAsync(string tenantId, string userId, string membershipId, string expectedRole)
+    {
+        var query = $"membershipId={Uri.EscapeDataString(membershipId)}&expectedRole={Uri.EscapeDataString(expectedRole)}";
+        using var message = new HttpRequestMessage(HttpMethod.Delete,
+            $"api/tenancy/internal/tenants/{Uri.EscapeDataString(tenantId)}/memberships/{Uri.EscapeDataString(userId)}/remove?{query}");
+        AddInternalApiKey(message);
+        using var response = await _httpClient.SendAsync(message);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict) return false;
+        response.EnsureSuccessStatusCode();
+        return true;
+    }
+
     public async Task ChangeMemberRoleAsync(string tenantId, string userId, string expectedRole, string role)
     {
         using var message = new HttpRequestMessage(HttpMethod.Put,
