@@ -59,6 +59,8 @@ public interface IUserRepository
     /// Exclui definitivamente o usuário identificado.
     /// </summary>
     Task<bool> DeleteAsync(string id);
+    Task<bool> DeleteInTenantAsync(string id, string tenantId, string membershipId, string expectedRole) => Task.FromResult(false);
+    Task<bool> RestoreTenantAccessIfUnchangedAsync(string id, string expectedTenantId, string expectedMembershipId, TenantAccess restoredAccess) => Task.FromResult(false);
 
     /// <summary>
     /// Persiste um novo usuário na base.
