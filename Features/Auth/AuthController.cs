@@ -162,7 +162,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpDelete("employees/{id}")]
-    [Authorize(Roles = "Administrador")]
+    [Authorize(Policy = "TenantAdministration")]
     /// <summary>
     /// Exclui definitivamente um funcionário e impede que o administrador remova o próprio usuário.
     /// </summary>
@@ -171,7 +171,8 @@ public sealed class AuthController : ControllerBase
         [FromServices] DeleteEmployeeHandler handler)
     {
         var requesterId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        var result = await handler.HandleAsync(id, requesterId);
+        var tenantId = User.FindFirstValue(JwtClaimNames.TenantId) ?? string.Empty;
+        var result = await handler.HandleAsync(id, requesterId, tenantId);
         return this.ToActionResult(result, _ => NoContent());
     }
 
