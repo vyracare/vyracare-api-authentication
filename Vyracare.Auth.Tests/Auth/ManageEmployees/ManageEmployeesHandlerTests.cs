@@ -145,11 +145,120 @@ public sealed class ManageEmployeesHandlerTests
     public async Task Deve_excluir_outro_funcionario()
     {
         var repository = new Repository();
+        var tenancy = new Tenancy
+        {
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
 
-        var result = await new DeleteEmployeeHandler(repository).HandleAsync("2", "1");
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
 
         Assert.True(result.IsSuccess);
         Assert.DoesNotContain(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Memberships);
+    }
+
+    [Fact]
+    public async Task Deve_impedir_exclusao_de_usuario_de_outra_empresa()
+    {
+        var repository = new Repository();
+        var tenancy = new Tenancy
+        {
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-b");
+
+        Assert.Equal(UseCaseErrorType.NotFound, result.ErrorType);
+        Assert.Contains(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Removals);
+    }
+
+    [Fact]
+    public async Task Deve_impedir_exclusao_do_owner()
+    {
+        var repository = new Repository();
+        repository.Users[1].TenantAccess = new TenantAccess("tenant-a", "membership-2", "Owner", "Active", DateTime.UtcNow, DateTime.UtcNow);
+        var tenancy = new Tenancy
+        {
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Owner", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
+
+        Assert.Equal(UseCaseErrorType.Validation, result.ErrorType);
+        Assert.Contains(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Removals);
+    }
+
+    [Fact]
+    public async Task Deve_preservar_conta_com_vinculo_em_outra_empresa()
+    {
+        var repository = new Repository();
+        var tenancy = new Tenancy
+        {
+            Memberships =
+            [
+                new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow),
+                new TenantAccess("tenant-b", "membership-3", "Administrator", "Active", DateTime.UtcNow, DateTime.UtcNow)
+            ]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
+
+        Assert.Equal(UseCaseErrorType.Conflict, result.ErrorType);
+        Assert.Contains(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Removals);
+        Assert.Equal(2, tenancy.Memberships.Count);
+    }
+
+    [Fact]
+    public async Task Deve_restaurar_vinculo_se_a_exclusao_global_falhar()
+    {
+        var repository = new Repository { FailDelete = true };
+        var tenancy = new Tenancy
+        {
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
+
+        Assert.Equal(UseCaseErrorType.Unavailable, result.ErrorType);
+        Assert.Contains(repository.Users, user => user.Id == "2");
+        Assert.Equal("restored-membership", repository.Users.Single(user => user.Id == "2").TenantAccess!.MembershipId);
+        Assert.Equal("restored-membership", Assert.Single(tenancy.Memberships).MembershipId);
+    }
+
+    [Fact]
+    public async Task Deve_confirmar_remocao_quando_a_resposta_do_tenancy_se_perde()
+    {
+        var repository = new Repository();
+        var tenancy = new Tenancy
+        {
+            ThrowAfterRemoval = true,
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Memberships);
+    }
+
+    [Fact]
+    public async Task Deve_confirmar_exclusao_quando_a_resposta_do_auth_se_perde()
+    {
+        var repository = new Repository { ThrowAfterDelete = true };
+        var tenancy = new Tenancy
+        {
+            Memberships = [new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow)]
+        };
+
+        var result = await new DeleteEmployeeHandler(repository, tenancy).HandleAsync("2", "1", "tenant-a");
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(repository.Users, user => user.Id == "2");
+        Assert.Empty(tenancy.Memberships);
     }
 
     [Fact]
@@ -157,7 +266,7 @@ public sealed class ManageEmployeesHandlerTests
     {
         var repository = new Repository();
 
-        var result = await new DeleteEmployeeHandler(repository).HandleAsync("1", "1");
+        var result = await new DeleteEmployeeHandler(repository, new Tenancy()).HandleAsync("1", "1", "tenant-a");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(UseCaseErrorType.Validation, result.ErrorType);
@@ -167,7 +276,7 @@ public sealed class ManageEmployeesHandlerTests
     [Fact]
     public async Task Deve_retornar_nao_encontrado_ao_excluir_funcionario_inexistente()
     {
-        var result = await new DeleteEmployeeHandler(new Repository()).HandleAsync("missing", "1");
+        var result = await new DeleteEmployeeHandler(new Repository(), new Tenancy()).HandleAsync("missing", "1", "tenant-a");
 
         Assert.False(result.IsSuccess);
         Assert.Equal(UseCaseErrorType.NotFound, result.ErrorType);
@@ -176,10 +285,12 @@ public sealed class ManageEmployeesHandlerTests
     private sealed class Repository : IUserRepository
     {
         public bool FailUpdate { get; init; }
+        public bool FailDelete { get; init; }
+        public bool ThrowAfterDelete { get; init; }
         public List<User> Users { get; } =
         [
             new() { Id = "1", FullName = "Admin", Email = "admin@vyracare.com", PasswordHash = "hash-original", Active = true, TenantAccess = new TenantAccess("tenant-a", "member", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) },
-            new() { Id = "2", FullName = "Inativo", Email = "inativo@vyracare.com", Active = false }
+            new() { Id = "2", FullName = "Inativo", Email = "inativo@vyracare.com", Active = false, TenantAccess = new TenantAccess("tenant-a", "membership-2", "Member", "Active", DateTime.UtcNow, DateTime.UtcNow) }
         ];
 
         public Task<User?> GetByEmailAsync(string email) => Task.FromResult(Users.FirstOrDefault(user => user.Email == email));
@@ -208,9 +319,34 @@ public sealed class ManageEmployeesHandlerTests
         }
         public Task<bool> DeleteAsync(string id)
         {
+            if (FailDelete) return Task.FromResult(false);
             var user = Users.FirstOrDefault(item => item.Id == id);
             if (user is null) return Task.FromResult(false);
             Users.Remove(user);
+            return Task.FromResult(true);
+        }
+        public Task<bool> DeleteInTenantAsync(string id, string tenantId, string membershipId, string expectedRole)
+        {
+            var user = Users.FirstOrDefault(item => item.Id == id && item.TenantAccess?.TenantId == tenantId &&
+                item.TenantAccess.MembershipId == membershipId && item.TenantAccess.Role == expectedRole);
+            if (FailDelete || user is null) return Task.FromResult(false);
+            Users.Remove(user);
+            if (ThrowAfterDelete) throw new HttpRequestException("Simulated response loss after commit");
+            return Task.FromResult(true);
+        }
+        public Task<bool> RestoreTenantAccessIfUnchangedAsync(string id, string expectedTenantId, string expectedMembershipId, TenantAccess restoredAccess)
+        {
+            var user = Users.FirstOrDefault(item => item.Id == id && item.TenantAccess?.TenantId == expectedTenantId &&
+                item.TenantAccess.MembershipId == expectedMembershipId);
+            if (user is null) return Task.FromResult(false);
+            user.TenantAccess = restoredAccess;
+            return Task.FromResult(true);
+        }
+        public Task<bool> SetTenantAccessAsync(string id, TenantAccess tenantAccess)
+        {
+            var user = Users.FirstOrDefault(item => item.Id == id);
+            if (user is null) return Task.FromResult(false);
+            user.TenantAccess = tenantAccess;
             return Task.FromResult(true);
         }
         public Task<bool> SetPasswordIfEmptyAsync(string email, string passwordHash) => Task.FromResult(false);
@@ -220,8 +356,27 @@ public sealed class ManageEmployeesHandlerTests
     private sealed class Tenancy : ITenancyProvisioner
     {
         public List<(string From, string To)> Changes { get; } = [];
+        public List<TenantAccess> Memberships { get; set; } = [];
+        public List<(string TenantId, string UserId, string MembershipId, string Role)> Removals { get; } = [];
+        public bool ThrowAfterRemoval { get; init; }
         public Task<TenantAccess> ProvisionOwnerAsync(string userId, Vyracare.Auth.Features.Auth.Register.OrganizationRegistration organization, string idempotencyKey) => throw new NotSupportedException();
         public Task CompensateOwnerAsync(string tenantId, string userId) => Task.CompletedTask;
         public Task ChangeMemberRoleAsync(string tenantId, string userId, string expectedRole, string role) { Changes.Add((expectedRole, role)); return Task.CompletedTask; }
+        public Task<IReadOnlyCollection<TenantAccess>> GetMembershipsAsync(string userId) => Task.FromResult<IReadOnlyCollection<TenantAccess>>(Memberships.ToArray());
+        public Task<bool> RemoveMemberAsync(string tenantId, string userId, string membershipId, string expectedRole)
+        {
+            var match = Memberships.FirstOrDefault(item => item.TenantId == tenantId && item.MembershipId == membershipId && item.Role == expectedRole);
+            if (match is null) return Task.FromResult(false);
+            Removals.Add((tenantId, userId, membershipId, expectedRole));
+            Memberships.Remove(match);
+            if (ThrowAfterRemoval) throw new HttpRequestException("Simulated response loss after commit");
+            return Task.FromResult(true);
+        }
+        public Task<TenantAccess> ProvisionMemberAsync(string tenantId, string userId, string role)
+        {
+            var restored = new TenantAccess(tenantId, "restored-membership", role, "Active", DateTime.UtcNow, DateTime.UtcNow);
+            Memberships.Add(restored);
+            return Task.FromResult(restored);
+        }
     }
 }
