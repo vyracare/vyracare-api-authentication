@@ -25,7 +25,8 @@ async function create(label) {
   const login=await request('/api/auth/login','POST',{email,password});
   assert.equal(login.status,200); assert.equal(claims(login.body.token).tenant_id,registered.body.tenantId);
   assert.equal(claims(login.body.token).tenant_role,'Owner');
-  return {tenant:registered.body.tenantId,token:login.body.token,email};
+  assert.ok(registered.body.id);
+  return {tenant:registered.body.tenantId,token:login.body.token,email,id:registered.body.id};
 }
 (async()=>{
   const a=await create('a'), b=await create('b');
@@ -36,6 +37,8 @@ async function create(label) {
     const text=JSON.stringify(employees.body).toLowerCase();
     assert.ok(text.includes(own.email.toLowerCase()));
     assert.ok(!text.includes(other.email.toLowerCase()));
+    assert.equal((await request(`/api/auth/employees/${own.id}`,'GET',null,own.token)).status,200);
+    assert.equal((await request(`/api/auth/employees/${other.id}`,'GET',null,own.token)).status,404);
   }
   console.log('PASS synthetic auth and real tenancy emulators: owner registration, login and tenant isolation');
 })().catch(error=>{console.error(error.message);process.exitCode=1;});
