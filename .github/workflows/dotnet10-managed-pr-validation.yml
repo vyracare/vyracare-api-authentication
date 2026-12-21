@@ -1,0 +1,32 @@
+name: .NET 11 authentication PR validation (no deployment)
+on:
+  push:
+    branches: [codex/dotnet11-refresh-20261220]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.405
+      - name: Restore API with dependency audit
+        env: { API_PROJECT: Vyracare.Auth.csproj }
+        run: dotnet restore "$API_PROJECT" --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+      - name: Restore tests with dependency audit
+        env: { TEST_PROJECT: Vyracare.Auth.Tests/Vyracare.Auth.Tests.csproj }
+        run: dotnet restore "$TEST_PROJECT" --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+      - name: Run tests
+        env: { TEST_PROJECT: Vyracare.Auth.Tests/Vyracare.Auth.Tests.csproj }
+        run: dotnet test "$TEST_PROJECT" -c Release --no-restore
+      - name: Publish self-contained Linux artifact without deployment
+        env: { API_PROJECT: Vyracare.Auth.csproj }
+        run: dotnet publish "$API_PROJECT" -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/publish"
