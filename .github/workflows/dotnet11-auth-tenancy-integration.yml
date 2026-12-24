@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: vyracare/vyracare-api-tenancy
-          ref: 970a4ba4bdabeb50355170e609c9163c45d01603
+          ref: b1fc23961214cf32ddfaaf65e592db8a1b906c6a
           token: ${{ secrets.PAT_TOKEN }}
           path: tenancy
           persist-credentials: false
